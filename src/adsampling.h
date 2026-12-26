@@ -36,7 +36,8 @@ void clear(){
 // We equivalently check whether dis' > \sqrt{d/D} * (1 +  epsilon0 / \sqrt{d}) * r.
 inline float ratio(const int &D, const int &i){
     if(i == D)return 1.0;
-    return 1.0 * i / D * (1.0 + epsilon0 / std::sqrt(i)) * (1.0 + epsilon0 / std::sqrt(i));
+    double factor = 1.0 + epsilon0 / std::sqrt(i);
+    return 1.0 * i / D * factor * factor;
 }    
 
 /*
@@ -60,12 +61,28 @@ float dist_comp(const float& dis, const void *data, const void *query,
         // It continues to sample additional delta_d dimensions. 
         int check = std::min(delta_d, D-i);
         i += check;
-        for(int j = 1;j<=check;j++){
+        float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+        int j = 0;
+        for(; j + 4 <= check; j += 4){
+            float t0 = d[0] - q[0];
+            float t1 = d[1] - q[1];
+            float t2 = d[2] - q[2];
+            float t3 = d[3] - q[3];
+            s0 += t0 * t0;
+            s1 += t1 * t1;
+            s2 += t2 * t2;
+            s3 += t3 * t3;
+            d += 4;
+            q += 4;
+        }
+        float chunk = (s0 + s1) + (s2 + s3);
+        for(; j < check; j++){
             float t = *d - *q;
             d ++;
             q ++;
-            res += t * t;  
+            chunk += t * t;  
         }
+        res += chunk;
         // Hypothesis tesing
         if(res >= dis * ratio(D, i)){
 #ifdef COUNT_DIMENSION            
@@ -86,13 +103,23 @@ float dist_comp(const float& dis, const void *data, const void *query,
 };
 
 float sqr_dist(float* a, float* b, int D){
-    float ret = 0;
-    for(int i=0;i!=D;i++){
-        float tmp = (*a - *b);
+    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+    int i = 0;
+    for(; i + 4 <= D; i += 4){
+        float t0 = a[i]     - b[i];
+        float t1 = a[i + 1] - b[i + 1];
+        float t2 = a[i + 2] - b[i + 2];
+        float t3 = a[i + 3] - b[i + 3];
+        s0 += t0 * t0;
+        s1 += t1 * t1;
+        s2 += t2 * t2;
+        s3 += t3 * t3;
+    }
+    float ret = (s0 + s1) + (s2 + s3);
+    for(; i < D; i++){
+        float tmp = a[i] - b[i];
         ret += tmp * tmp;
-        a++;
-        b++;
-    }    
+    }
     return ret;
 }
 
